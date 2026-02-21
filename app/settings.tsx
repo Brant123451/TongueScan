@@ -1,0 +1,165 @@
+import { useState, useEffect } from 'react';
+import { View, Text, StyleSheet, ScrollView, Pressable, Alert } from 'react-native';
+import { useRouter } from 'expo-router';
+import { useTranslation } from 'react-i18next';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Feather } from '@expo/vector-icons';
+import { Colors, Spacing, Radius, FontSize, Shadow } from '../src/constants/theme';
+import LanguagePicker from '../src/components/LanguagePicker';
+
+export default function SettingsScreen() {
+  const router = useRouter();
+  const { t, i18n } = useTranslation();
+  const insets = useSafeAreaInsets();
+
+  return (
+    <View style={[styles.container, { paddingTop: insets.top }]}>
+      {/* Header */}
+      <View style={styles.header}>
+        <Pressable onPress={() => router.back()} hitSlop={12} style={styles.backBtn}>
+          <Feather name="arrow-left" size={24} color={Colors.text} />
+        </Pressable>
+        <Text style={styles.headerTitle}>{t('settings.title')}</Text>
+        <View style={styles.headerRight}>
+          <LanguagePicker lightTheme={true} />
+        </View>
+      </View>
+
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* About */}
+        <View style={styles.sectionHeader}>
+          <Feather name="info" size={18} color={Colors.primary} />
+          <Text style={styles.sectionTitle}>{t('settings.about')}</Text>
+        </View>
+        <View style={styles.card}>
+          <Text style={styles.aboutText}>{t('settings.aboutText')}</Text>
+          <View style={styles.versionRow}>
+            <Text style={styles.versionLabel}>{t('settings.version')}</Text>
+            <Text style={styles.versionValue}>1.0.0</Text>
+          </View>
+        </View>
+
+        {/* Disclaimer */}
+        <View style={styles.disclaimerContainer}>
+          <Feather name="shield" size={14} color={Colors.textTertiary} style={styles.disclaimerIcon} />
+          <Text style={styles.disclaimer}>{t('app.disclaimer')}</Text>
+        </View>
+      </ScrollView>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: Colors.background,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: Spacing.xl,
+    paddingVertical: Spacing.md,
+  },
+  backBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: Radius.full,
+    backgroundColor: Colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...Shadow.sm,
+    borderWidth: 1,
+    borderColor: Colors.borderLight,
+  },
+  headerTitle: {
+    fontSize: FontSize.lg,
+    fontWeight: '700',
+    color: Colors.text,
+    letterSpacing: 0.5,
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    textAlign: 'center',
+    zIndex: -1,
+  },
+  headerRight: {
+    // Spacer to balance the back button for absolute centered title
+    minWidth: 40, 
+    alignItems: 'flex-end',
+  },
+  scroll: {
+    flex: 1,
+  },
+  scrollContent: {
+    paddingHorizontal: Spacing.xl,
+    paddingBottom: Spacing.huge,
+  },
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: Spacing.xxl,
+    marginBottom: Spacing.md,
+    paddingHorizontal: Spacing.xs,
+  },
+  sectionTitle: {
+    fontSize: FontSize.md,
+    fontWeight: '700',
+    color: Colors.text,
+    marginLeft: Spacing.sm,
+    letterSpacing: 0.5,
+  },
+  card: {
+    backgroundColor: Colors.surface,
+    borderRadius: Radius.lg,
+    padding: Spacing.xl,
+    ...Shadow.sm,
+    borderWidth: 1,
+    borderColor: Colors.borderLight,
+  },
+  aboutText: {
+    fontSize: FontSize.sm,
+    color: Colors.textSecondary,
+    lineHeight: 22,
+    marginBottom: Spacing.lg,
+  },
+  versionRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingTop: Spacing.md,
+    borderTopWidth: 1,
+    borderTopColor: Colors.borderLight,
+  },
+  versionLabel: {
+    fontSize: FontSize.sm,
+    color: Colors.textSecondary,
+    fontWeight: '500',
+  },
+  versionValue: {
+    fontSize: FontSize.sm,
+    fontWeight: '700',
+    color: Colors.text,
+  },
+  disclaimerContainer: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'center',
+    marginVertical: Spacing.xl,
+    paddingHorizontal: Spacing.md,
+  },
+  disclaimerIcon: {
+    marginTop: 2,
+    marginRight: Spacing.xs,
+  },
+  disclaimer: {
+    flex: 1,
+    fontSize: FontSize.xs,
+    color: Colors.textTertiary,
+    lineHeight: 18,
+  },
+});

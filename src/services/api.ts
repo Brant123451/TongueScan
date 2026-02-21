@@ -1,0 +1,164 @@
+import * as FileSystem from 'expo-file-system';
+import { Platform } from 'react-native';
+import { TONGUE_DIAGNOSIS_PROMPT } from '../constants/tonguePrompt';
+
+// 【重要】开发阶段：如果你在真机上测试，请把这里的 IP 换成你电脑的局域网 IP
+// 【重要】生产阶段：请换成你部署 Node.js 服务器的真实域名（如 https://api.yourdomain.com）
+const BACKEND_URL = 'http://192.168.31.110:3000';
+
+export interface TongueFeature {
+  value: string;
+  valueEn: string;
+  description: string;
+  descriptionEn: string;
+  confidence: 'high' | 'medium' | 'low';
+}
+
+export interface CoatingFeature extends TongueFeature {
+  thickness: string;
+  thicknessEn: string;
+  moisture: string;
+  moistureEn: string;
+}
+
+export interface ToothMarksFeature extends TongueFeature {
+  present: boolean;
+  severity: string;
+  severityEn: string;
+}
+
+export interface AnalysisResult {
+  imageQuality: {
+    acceptable: boolean;
+    issues: string[];
+  };
+  features: {
+    tongueTip: TongueFeature;
+    tongueEdge: TongueFeature;
+    tongueCenter: TongueFeature;
+    tongueRoot: TongueFeature;
+    tongueColor: TongueFeature;
+    coating: CoatingFeature;
+    toothMarks: ToothMarksFeature;
+  };
+  overallAssessment: string;
+  overallAssessmentEn: string;
+  suggestions: string[];
+  suggestionsEn: string[];
+}
+
+
+// Convert image URI to Base64 (handles web correctly)
+async function getBase64FromUri(uri: string): Promise<string> {
+  if (Platform.OS === 'web') {
+    return new Promise((resolve, reject) => {
+      fetch(uri)
+        .then(response => response.blob())
+        .then(blob => {
+          const reader = new FileReader();
+          reader.onloadend = () => {
+            const result = reader.result as string;
+            resolve(result.split(',')[1]); // Remove the data:image/jpeg;base64, part
+          };
+          reader.onerror = reject;
+          reader.readAsDataURL(blob);
+        })
+        .catch(reject);
+    });
+  } else {
+    return await FileSystem.readAsStringAsync(uri, {
+      encoding: FileSystem.EncodingType.Base64,
+    });
+  }
+}
+
+export async function analyzeTongue(imageUri: string): Promise<AnalysisResult> {
+  const base64 = await getBase64FromUri(imageUri);
+
+  const response = await fetch(`${BACKEND_URL.replace(/\/+$/, '')}/api/analyze`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      base64Image: base64,
+      systemPrompt: TONGUE_DIAGNOSIS_PROMPT
+    }),
+  });
+
+  if (!response.ok) {
+    const errorText = await response.text().catch(() => 'Unknown error');
+    throw new Error(`Server Error ${response.status}: ${errorText}`);
+  }
+
+  const data = await response.json();
+  const content = data.choices?.[0]?.message?.content;
+  if (!content) {
+    throw new Error('Empty response from Server');
+  }
+
+  return parseAndMapResponse(content);
+}
+
+function parseAndMapResponse(content: string): AnalysisResult {
+  let parsed: any;
+  try {
+    const jsonStr = content.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
+    parsed = JSON.parse(jsonStr);
+  } catch {
+    throw new Error('Failed to parse API response as JSON');
+  }
+  return mapApiResponse(parsed);
+}
+
+function mapApiResponse(raw: any): AnalysisResult {
+  const f = raw.features || {};
+  const tip = f.tongue_tip || {};
+  const edge = f.tongue_edge || {};
+  const center = f.tongue_center || {};
+  const root = f.tongue_root || {};
+  const color = f.tongue_color || {};
+  const coat = f.coating || {};
+  const marks = f.tooth_marks || {};
+
+  const mapFeature = (src: any): TongueFeature => ({
+    value: src.value || '未检测',
+    valueEn: src.value_en || 'Not detected',
+    description: src.description || '',
+    descriptionEn: src.description_en || '',
+    confidence: src.confidence || 'low',
+  });
+
+  return {
+    imageQuality: {
+      acceptable: raw.image_quality?.acceptable ?? true,
+      issues: raw.image_quality?.issues || [],
+    },
+    features: {
+      tongueTip: mapFeature(tip),
+      tongueEdge: mapFeature(edge),
+      tongueCenter: mapFeature(center),
+      tongueRoot: mapFeature(root),
+      tongueColor: mapFeature(color),
+      coating: {
+        ...mapFeature(coat),
+        thickness: coat.thickness || '',
+        thicknessEn: coat.thickness_en || '',
+        moisture: coat.moisture || '',
+        moistureEn: coat.moisture_en || '',
+      },
+      toothMarks: {
+        ...mapFeature(marks),
+        present: marks.present ?? false,
+        severity: marks.severity || '未检测',
+        severityEn: marks.severity_en || 'Not detected',
+      },
+    },
+    overallAssessment: raw.overall_assessment || '暂无评估',
+    overallAssessmentEn: raw.overall_assessment_en || 'No assessment available',
+    suggestions: raw.suggestions || [],
+    suggestionsEn: raw.suggestions_en || [],
+  };
+}
+
+

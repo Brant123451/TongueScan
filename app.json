@@ -1,0 +1,52 @@
+{
+  "expo": {
+    "name": "TongueScan",
+    "slug": "tongue-scan",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "scheme": "tonguescan",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "backgroundColor": "#0D9488",
+      "resizeMode": "contain"
+    },
+    "assetBundlePatterns": [
+      "**/*"
+    ],
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.tonguescan.app",
+      "infoPlist": {
+        "NSCameraUsageDescription": "TongueScan needs camera access to take tongue photos for analysis.",
+        "NSPhotoLibraryUsageDescription": "TongueScan needs photo library access to select tongue photos for analysis."
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#0D9488"
+      },
+      "package": "com.tonguescan.app",
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.RECORD_AUDIO"
+      ]
+    },
+    "plugins": [
+      "expo-router",
+      "expo-camera",
+      "expo-image-picker",
+      "expo-localization"
+    ],
+    "extra": {
+      "router": {
+        "origin": false
+      },
+      "eas": {
+        "projectId": "7234b268-6462-4272-bc93-85b207676ceb"
+      }
+    },
+    "owner": "brantxue"
+  }
+}
