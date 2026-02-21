@@ -1,16 +1,30 @@
 import { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, Alert } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Pressable, Alert, TextInput } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { Colors, Spacing, Radius, FontSize, Shadow } from '../src/constants/theme';
 import LanguagePicker from '../src/components/LanguagePicker';
+import { getBackendUrl, setBackendUrl } from '../src/services/api';
 
 export default function SettingsScreen() {
   const router = useRouter();
   const { t, i18n } = useTranslation();
   const insets = useSafeAreaInsets();
+  const [serverUrl, setServerUrl] = useState('');
+  const [saved, setSaved] = useState(false);
+
+  useEffect(() => {
+    getBackendUrl().then(setServerUrl);
+  }, []);
+
+  const handleSaveUrl = async () => {
+    if (!serverUrl.trim()) return;
+    await setBackendUrl(serverUrl.trim());
+    setSaved(true);
+    setTimeout(() => setSaved(false), 2000);
+  };
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
@@ -30,6 +44,30 @@ export default function SettingsScreen() {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
+        {/* Server Config */}
+        <View style={styles.sectionHeader}>
+          <Feather name="server" size={18} color={Colors.primary} />
+          <Text style={styles.sectionTitle}>{t('settings.serverConfig')}</Text>
+        </View>
+        <View style={styles.card}>
+          <Text style={styles.inputLabel}>{t('settings.serverUrl')}</Text>
+          <TextInput
+            style={styles.input}
+            value={serverUrl}
+            onChangeText={setServerUrl}
+            placeholder="http://192.168.x.x:3000"
+            placeholderTextColor={Colors.textTertiary}
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType="url"
+          />
+          <Text style={styles.inputHint}>{t('settings.serverHint')}</Text>
+          <Pressable style={styles.saveBtn} onPress={handleSaveUrl}>
+            <Feather name={saved ? 'check' : 'save'} size={16} color="#fff" />
+            <Text style={styles.saveBtnText}>{saved ? t('settings.saved') : t('settings.save')}</Text>
+          </Pressable>
+        </View>
+
         {/* About */}
         <View style={styles.sectionHeader}>
           <Feather name="info" size={18} color={Colors.primary} />
@@ -144,6 +182,43 @@ const styles = StyleSheet.create({
     fontSize: FontSize.sm,
     fontWeight: '700',
     color: Colors.text,
+  },
+  inputLabel: {
+    fontSize: FontSize.sm,
+    fontWeight: '600',
+    color: Colors.text,
+    marginBottom: Spacing.xs,
+  },
+  input: {
+    backgroundColor: Colors.background,
+    borderRadius: Radius.md,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    fontSize: FontSize.sm,
+    color: Colors.text,
+    borderWidth: 1,
+    borderColor: Colors.borderLight,
+    marginBottom: Spacing.xs,
+  },
+  inputHint: {
+    fontSize: FontSize.xs,
+    color: Colors.textTertiary,
+    marginBottom: Spacing.md,
+    lineHeight: 16,
+  },
+  saveBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.primary,
+    borderRadius: Radius.md,
+    paddingVertical: Spacing.sm,
+    gap: Spacing.xs,
+  },
+  saveBtnText: {
+    fontSize: FontSize.sm,
+    fontWeight: '600',
+    color: '#fff',
   },
   disclaimerContainer: {
     flexDirection: 'row',

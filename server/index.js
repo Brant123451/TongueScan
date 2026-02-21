@@ -8,7 +8,7 @@ const PORT = process.env.PORT || 3000;
 
 // 允许所有跨域请求，并设置请求体大小限制（图片比较大）
 app.use(cors());
-app.use(express.json({ limit: '10mb' }));
+app.use(express.json({ limit: '50mb' }));
 
 // 健康检查端点 - 用于测试连通性
 app.get('/health', (req, res) => {

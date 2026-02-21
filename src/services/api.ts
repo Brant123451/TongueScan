@@ -1,10 +1,22 @@
 import * as FileSystem from 'expo-file-system';
+import * as ImageManipulator from 'expo-image-manipulator';
 import { Platform } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { TONGUE_DIAGNOSIS_PROMPT } from '../constants/tonguePrompt';
 
-// 【重要】开发阶段：如果你在真机上测试，请把这里的 IP 换成你电脑的局域网 IP
-// 【重要】生产阶段：请换成你部署 Node.js 服务器的真实域名（如 https://api.yourdomain.com）
-const BACKEND_URL = 'http://192.168.31.110:3000';
+const DEFAULT_BACKEND_URL = 'http://192.168.31.110:3000';
+const STORAGE_KEY_BACKEND_URL = 'tongue_scan_backend_url';
+const REQUEST_TIMEOUT_MS = 60000; // 60秒超时
+const MAX_IMAGE_WIDTH = 1024; // 压缩到最大1024px宽
+
+export async function getBackendUrl(): Promise<string> {
+  const saved = await AsyncStorage.getItem(STORAGE_KEY_BACKEND_URL);
+  return saved || DEFAULT_BACKEND_URL;
+}
+
+export async function setBackendUrl(url: string): Promise<void> {
+  await AsyncStorage.setItem(STORAGE_KEY_BACKEND_URL, url.replace(/\/+$/, ''));
+}
 
 export interface TongueFeature {
   value: string;
@@ -48,6 +60,19 @@ export interface AnalysisResult {
 }
 
 
+// 压缩图片，减小上传体积
+async function compressImage(uri: string): Promise<string> {
+  if (Platform.OS === 'web') {
+    return uri; // web 端暂不压缩
+  }
+  const result = await ImageManipulator.manipulateAsync(
+    uri,
+    [{ resize: { width: MAX_IMAGE_WIDTH } }],
+    { compress: 0.7, format: ImageManipulator.SaveFormat.JPEG }
+  );
+  return result.uri;
+}
+
 // Convert image URI to Base64 (handles web correctly)
 async function getBase64FromUri(uri: string): Promise<string> {
   if (Platform.OS === 'web') {
@@ -58,7 +83,7 @@ async function getBase64FromUri(uri: string): Promise<string> {
           const reader = new FileReader();
           reader.onloadend = () => {
             const result = reader.result as string;
-            resolve(result.split(',')[1]); // Remove the data:image/jpeg;base64, part
+            resolve(result.split(',')[1]);
           };
           reader.onerror = reject;
           reader.readAsDataURL(blob);
@@ -73,31 +98,50 @@ async function getBase64FromUri(uri: string): Promise<string> {
 }
 
 export async function analyzeTongue(imageUri: string): Promise<AnalysisResult> {
-  const base64 = await getBase64FromUri(imageUri);
+  // 1. 压缩图片
+  const compressedUri = await compressImage(imageUri);
+  // 2. 转 base64
+  const base64 = await getBase64FromUri(compressedUri);
+  // 3. 获取后端地址
+  const backendUrl = await getBackendUrl();
 
-  const response = await fetch(`${BACKEND_URL.replace(/\/+$/, '')}/api/analyze`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      base64Image: base64,
-      systemPrompt: TONGUE_DIAGNOSIS_PROMPT
-    }),
-  });
+  // 4. 带超时的请求
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
-  if (!response.ok) {
-    const errorText = await response.text().catch(() => 'Unknown error');
-    throw new Error(`Server Error ${response.status}: ${errorText}`);
+  try {
+    const response = await fetch(`${backendUrl}/api/analyze`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        base64Image: base64,
+        systemPrompt: TONGUE_DIAGNOSIS_PROMPT
+      }),
+      signal: controller.signal,
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text().catch(() => 'Unknown error');
+      throw new Error(`Server Error ${response.status}: ${errorText}`);
+    }
+
+    const data = await response.json();
+    const content = data.choices?.[0]?.message?.content;
+    if (!content) {
+      throw new Error('Empty response from Server');
+    }
+
+    return parseAndMapResponse(content);
+  } catch (error: any) {
+    if (error.name === 'AbortError') {
+      throw new Error('请求超时，请检查网络连接和服务器状态');
+    }
+    throw error;
+  } finally {
+    clearTimeout(timeoutId);
   }
-
-  const data = await response.json();
-  const content = data.choices?.[0]?.message?.content;
-  if (!content) {
-    throw new Error('Empty response from Server');
-  }
-
-  return parseAndMapResponse(content);
 }
 
 function parseAndMapResponse(content: string): AnalysisResult {
