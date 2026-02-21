@@ -10,6 +10,12 @@ const PORT = process.env.PORT || 3000;
 app.use(cors());
 app.use(express.json({ limit: '10mb' }));
 
+// 健康检查端点 - 用于测试连通性
+app.get('/health', (req, res) => {
+  console.log(`[HEALTH] Request from ${req.ip}`);
+  res.json({ status: 'ok', timestamp: new Date().toISOString() });
+});
+
 app.post('/api/analyze', async (req, res) => {
   const { base64Image, systemPrompt } = req.body;
 
