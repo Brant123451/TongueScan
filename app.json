@@ -40,11 +40,16 @@
       "expo-camera",
       "expo-image-picker",
       "expo-localization",
+      "expo-media-library",
+      "react-native-iap",
       [
         "expo-build-properties",
         {
           "android": {
             "usesCleartextTraffic": true
+          },
+          "ios": {
+            "deploymentTarget": "15.0"
           }
         }
       ]

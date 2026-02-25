@@ -1,12 +1,13 @@
-import { useState } from 'react';
-import { View, Text, StyleSheet, Pressable, Image, Alert, ActivityIndicator } from 'react-native';
+import { useState, useRef, useEffect } from 'react';
+import { View, Text, StyleSheet, Pressable, Image, Alert, ActivityIndicator, Modal, Animated, Easing } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
-import { Feather, Ionicons } from '@expo/vector-icons';
+import { Feather, Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Colors, Spacing, Radius, FontSize, Shadow } from '../src/constants/theme';
+import { hasCredits } from '../src/services/credits';
 
 export default function ScanScreen() {
   const router = useRouter();
@@ -14,6 +15,34 @@ export default function ScanScreen() {
   const insets = useSafeAreaInsets();
   const [imageUri, setImageUri] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [showCropGuide, setShowCropGuide] = useState(false);
+  const [pendingAction, setPendingAction] = useState<'camera' | 'gallery' | null>(null);
+  const fingerAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (showCropGuide) {
+      const anim = Animated.loop(
+        Animated.sequence([
+          Animated.timing(fingerAnim, { toValue: 1, duration: 1500, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
+          Animated.timing(fingerAnim, { toValue: 0, duration: 1500, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
+        ])
+      );
+      anim.start();
+      return () => anim.stop();
+    }
+  }, [showCropGuide]);
+
+  const showGuide = (action: 'camera' | 'gallery') => {
+    setPendingAction(action);
+    setShowCropGuide(true);
+  };
+
+  const proceedAfterGuide = () => {
+    setShowCropGuide(false);
+    if (pendingAction === 'camera') takePhoto();
+    else if (pendingAction === 'gallery') pickImage();
+    setPendingAction(null);
+  };
 
   const takePhoto = async () => {
     const permission = await ImagePicker.requestCameraPermissionsAsync();
@@ -60,8 +89,20 @@ export default function ScanScreen() {
     }
   };
 
-  const startAnalysis = () => {
+  const startAnalysis = async () => {
     if (!imageUri) return;
+    const hasCreds = await hasCredits();
+    if (!hasCreds) {
+      Alert.alert(
+        t('pricing.noCreditsTitle'),
+        t('pricing.noCreditsMsg'),
+        [
+          { text: t('pricing.cancel'), style: 'cancel' },
+          { text: t('pricing.goToPricing'), onPress: () => router.push('/pricing') },
+        ],
+      );
+      return;
+    }
     router.push({ pathname: '/result', params: { imageUri } });
   };
 
@@ -153,7 +194,7 @@ export default function ScanScreen() {
             <>
               <Pressable
                 style={({ pressed }) => [pressed && styles.btnPressed]}
-                onPress={takePhoto}
+                onPress={() => showGuide('camera')}
                 disabled={loading}
               >
                 <LinearGradient
@@ -174,7 +215,7 @@ export default function ScanScreen() {
               </Pressable>
               <Pressable
                 style={({ pressed }) => [styles.secondaryBtn, pressed && styles.btnPressed]}
-                onPress={pickImage}
+                onPress={() => showGuide('gallery')}
               >
                 <Feather name="image" size={18} color={Colors.text} style={{ marginRight: Spacing.sm }} />
                 <Text style={styles.secondaryBtnText}>{t('scan.choosePhoto')}</Text>
@@ -183,6 +224,39 @@ export default function ScanScreen() {
           )}
         </View>
       </View>
+
+      {/* Crop Guide Modal */}
+      <Modal visible={showCropGuide} transparent animationType="fade">
+        <Pressable style={styles.guideOverlay} onPress={proceedAfterGuide}>
+          <View style={styles.guideContent}>
+            <View style={styles.guideDashedFrame}>
+              <Animated.View style={[
+                styles.guideFingerWrap,
+                {
+                  transform: [
+                    { translateX: fingerAnim.interpolate({ inputRange: [0, 0.5, 1], outputRange: [-15, 15, -15] }) },
+                    { translateY: fingerAnim.interpolate({ inputRange: [0, 0.5, 1], outputRange: [10, -10, 10] }) },
+                    { scale: fingerAnim.interpolate({ inputRange: [0, 0.25, 0.5, 0.75, 1], outputRange: [1, 1.08, 1, 0.92, 1] }) },
+                  ],
+                },
+              ]}>
+                <View style={styles.guideTouchRing}>
+                  <MaterialCommunityIcons name="hand-pointing-up" size={32} color={Colors.primary} />
+                </View>
+              </Animated.View>
+              <Feather name="maximize" size={24} color={Colors.primary} style={styles.guideMoveIcon} opacity={0.6} />
+            </View>
+
+            <Text style={styles.guideTitle}>{t('scan.cropGuideTitle')}</Text>
+            <Text style={styles.guideSubtext}>{t('scan.cropGuideText')}</Text>
+
+            <View style={styles.guideButton}>
+              <Text style={styles.guideButtonText}>{t('scan.gotIt')}</Text>
+              <Feather name="arrow-right" size={16} color={Colors.textLight} />
+            </View>
+          </View>
+        </Pressable>
+      </Modal>
     </View>
   );
 }
@@ -355,5 +429,82 @@ const styles = StyleSheet.create({
   btnPressed: {
     opacity: 0.85,
     transform: [{ scale: 0.98 }],
+  },
+  guideOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.8)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  guideContent: {
+    alignItems: 'center',
+    paddingHorizontal: Spacing.xxl,
+  },
+  guideDashedFrame: {
+    width: 240,
+    height: 180,
+    borderRadius: Radius.xl,
+    borderWidth: 2.5,
+    borderColor: Colors.primaryLight,
+    borderStyle: 'dashed',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: Spacing.xxl,
+    backgroundColor: 'rgba(13, 148, 136, 0.08)',
+  },
+  guideFingerWrap: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...Shadow.md,
+  },
+  guideTouchRing: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    borderWidth: 2,
+    borderColor: Colors.primary,
+    borderStyle: 'dashed',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.95)',
+    ...Shadow.sm,
+  },
+  guideMoveIcon: {
+    position: 'absolute',
+    bottom: 12,
+    right: 12,
+  },
+  guideTitle: {
+    fontSize: FontSize.xl,
+    fontWeight: '800',
+    color: Colors.textLight,
+    textAlign: 'center',
+    marginBottom: Spacing.md,
+    letterSpacing: 0.5,
+  },
+  guideSubtext: {
+    fontSize: FontSize.md,
+    color: 'rgba(255, 255, 255, 0.85)',
+    textAlign: 'center',
+    marginBottom: Spacing.huge,
+    lineHeight: 24,
+    paddingHorizontal: Spacing.xl,
+  },
+  guideButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Colors.primary,
+    paddingHorizontal: Spacing.xxxl,
+    paddingVertical: Spacing.lg,
+    borderRadius: Radius.full,
+    gap: Spacing.sm,
+    ...Shadow.lg,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.2)',
+  },
+  guideButtonText: {
+    fontSize: FontSize.md,
+    fontWeight: '700',
+    color: Colors.textLight,
   },
 });

@@ -4,16 +4,24 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Localization from 'expo-localization';
 import en from './en';
 import zh from './zh';
+import zhHant from './zhHant';
 
 const LANGUAGE_KEY = '@tonguescan_language';
 
+export type AppLanguage = 'zh' | 'zh-Hant' | 'en';
+
 // Detect system language
-// Returns 'zh' if device language starts with 'zh' (zh-CN, zh-TW, etc.), else 'en'
-const getSystemLanguage = () => {
+const getSystemLanguage = (): AppLanguage => {
   const locales = Localization.getLocales();
   if (locales && locales.length > 0) {
-    const primaryLocale = locales[0].languageTag;
-    return primaryLocale.toLowerCase().startsWith('zh') ? 'zh' : 'en';
+    const tag = locales[0].languageTag.toLowerCase();
+    if (tag.startsWith('zh')) {
+      // zh-TW, zh-HK, zh-Hant → Traditional Chinese
+      if (tag.includes('tw') || tag.includes('hk') || tag.includes('hant')) {
+        return 'zh-Hant';
+      }
+      return 'zh';
+    }
   }
   return 'en';
 };
@@ -24,6 +32,7 @@ i18n.use(initReactI18next).init({
   resources: {
     en: { translation: en },
     zh: { translation: zh },
+    'zh-Hant': { translation: zhHant },
   },
   lng: defaultLanguage,
   fallbackLng: 'en',
@@ -35,10 +44,9 @@ i18n.use(initReactI18next).init({
 export async function loadSavedLanguage() {
   try {
     const lang = await AsyncStorage.getItem(LANGUAGE_KEY);
-    if (lang && (lang === 'zh' || lang === 'en')) {
+    if (lang && (lang === 'zh' || lang === 'zh-Hant' || lang === 'en')) {
       await i18n.changeLanguage(lang);
     } else {
-      // If no saved preference, ensure it uses system language
       await i18n.changeLanguage(defaultLanguage);
     }
   } catch {
@@ -46,7 +54,7 @@ export async function loadSavedLanguage() {
   }
 }
 
-export async function setLanguage(lang: 'zh' | 'en') {
+export async function setLanguage(lang: AppLanguage) {
   await i18n.changeLanguage(lang);
   try {
     await AsyncStorage.setItem(LANGUAGE_KEY, lang);

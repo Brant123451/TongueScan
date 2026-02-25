@@ -31,7 +31,9 @@ app.post('/api/analyze', async (req, res) => {
     return res.status(500).json({ error: 'Server API Key not configured' });
   }
 
-  console.log(`[INFO] Sending request to ${MODEL_NAME}...`);
+  const imgSizeKB = Math.round(base64Image.length * 3 / 4 / 1024);
+  console.log(`[INFO] Image size: ${imgSizeKB}KB | Model: ${MODEL_NAME}`);
+  const t0 = Date.now();
 
   try {
     // 构建兼容 OpenAI / 阿里云百炼视觉模型的标准 JSON 格式
@@ -78,7 +80,9 @@ app.post('/api/analyze', async (req, res) => {
     }
 
     const data = await response.json();
-    console.log('[SUCCESS] Received response from model');
+    const elapsed = ((Date.now() - t0) / 1000).toFixed(1);
+    const tokens = data.usage ? `${data.usage.prompt_tokens}in/${data.usage.completion_tokens}out` : 'N/A';
+    console.log(`[SUCCESS] ${elapsed}s | tokens: ${tokens}`);
     res.json(data);
 
   } catch (error) {

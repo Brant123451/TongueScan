@@ -2,7 +2,7 @@ import * as FileSystem from 'expo-file-system';
 import * as ImageManipulator from 'expo-image-manipulator';
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { TONGUE_DIAGNOSIS_PROMPT } from '../constants/tonguePrompt';
+import { getTongueDiagnosisPrompt } from '../constants/tonguePrompt';
 
 const DEFAULT_BACKEND_URL = 'http://192.168.31.110:3000';
 const STORAGE_KEY_BACKEND_URL = 'tongue_scan_backend_url';
@@ -97,7 +97,7 @@ async function getBase64FromUri(uri: string): Promise<string> {
   }
 }
 
-export async function analyzeTongue(imageUri: string): Promise<AnalysisResult> {
+export async function analyzeTongue(imageUri: string, lang: string = 'zh'): Promise<AnalysisResult> {
   // 1. 压缩图片
   const compressedUri = await compressImage(imageUri);
   // 2. 转 base64
@@ -117,7 +117,7 @@ export async function analyzeTongue(imageUri: string): Promise<AnalysisResult> {
       },
       body: JSON.stringify({
         base64Image: base64,
-        systemPrompt: TONGUE_DIAGNOSIS_PROMPT
+        systemPrompt: getTongueDiagnosisPrompt(lang)
       }),
       signal: controller.signal,
     });
@@ -165,13 +165,20 @@ function mapApiResponse(raw: any): AnalysisResult {
   const coat = f.coating || {};
   const marks = f.tooth_marks || {};
 
-  const mapFeature = (src: any): TongueFeature => ({
-    value: src.value || '未检测',
-    valueEn: src.value_en || 'Not detected',
-    description: src.description || '',
-    descriptionEn: src.description_en || '',
-    confidence: src.confidence || 'low',
-  });
+  const mapFeature = (src: any): TongueFeature => {
+    const val = src.value || src.value_en || '未检测';
+    const desc = src.description || src.description_en || '';
+    return {
+      value: val,
+      valueEn: src.value_en || val,
+      description: desc,
+      descriptionEn: src.description_en || desc,
+      confidence: src.confidence || 'low',
+    };
+  };
+
+  const assessment = raw.overall_assessment || raw.overall_assessment_en || '暂无评估';
+  const sug = raw.suggestions || raw.suggestions_en || [];
 
   return {
     imageQuality: {
@@ -186,22 +193,22 @@ function mapApiResponse(raw: any): AnalysisResult {
       tongueColor: mapFeature(color),
       coating: {
         ...mapFeature(coat),
-        thickness: coat.thickness || '',
-        thicknessEn: coat.thickness_en || '',
-        moisture: coat.moisture || '',
-        moistureEn: coat.moisture_en || '',
+        thickness: coat.thickness || coat.thickness_en || '',
+        thicknessEn: coat.thickness_en || coat.thickness || '',
+        moisture: coat.moisture || coat.moisture_en || '',
+        moistureEn: coat.moisture_en || coat.moisture || '',
       },
       toothMarks: {
         ...mapFeature(marks),
         present: marks.present ?? false,
-        severity: marks.severity || '未检测',
-        severityEn: marks.severity_en || 'Not detected',
+        severity: marks.severity || marks.severity_en || '未检测',
+        severityEn: marks.severity_en || marks.severity || 'Not detected',
       },
     },
-    overallAssessment: raw.overall_assessment || '暂无评估',
-    overallAssessmentEn: raw.overall_assessment_en || 'No assessment available',
-    suggestions: raw.suggestions || [],
-    suggestionsEn: raw.suggestions_en || [],
+    overallAssessment: assessment,
+    overallAssessmentEn: raw.overall_assessment_en || assessment,
+    suggestions: sug,
+    suggestionsEn: raw.suggestions_en || sug,
   };
 }
 

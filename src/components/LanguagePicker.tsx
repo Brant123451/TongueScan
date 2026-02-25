@@ -1,9 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { View, Text, StyleSheet, Pressable, Modal, TouchableWithoutFeedback } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { Feather } from '@expo/vector-icons';
 import { Colors, Spacing, Radius, FontSize, Shadow } from '../constants/theme';
-import { setLanguage } from '../i18n';
+import { setLanguage, AppLanguage } from '../i18n';
 
 interface LanguagePickerProps {
   lightTheme?: boolean;
@@ -12,26 +12,36 @@ interface LanguagePickerProps {
 export default function LanguagePicker({ lightTheme = false }: LanguagePickerProps) {
   const { i18n } = useTranslation();
   const [visible, setVisible] = useState(false);
+  const [btnLayout, setBtnLayout] = useState({ x: 0, y: 0, width: 0, height: 0 });
+  const btnRef = useRef<View>(null);
 
-  const currentLang = i18n.language as 'zh' | 'en';
+  const currentLang = i18n.language as AppLanguage;
   
   const languages = [
-    { code: 'zh', label: '中文' },
+    { code: 'zh', label: '简体中文' },
+    { code: 'zh-Hant', label: '繁體中文' },
     { code: 'en', label: 'English' },
   ];
 
-  const handleSelect = async (code: 'zh' | 'en') => {
+  const handleSelect = async (code: AppLanguage) => {
     await setLanguage(code);
     setVisible(false);
   };
 
   const activeLangLabel = languages.find(l => l.code === currentLang)?.label || 'Language';
 
+  const openDropdown = () => {
+    btnRef.current?.measureInWindow((x, y, width, height) => {
+      setBtnLayout({ x, y, width, height });
+      setVisible(true);
+    });
+  };
+
   return (
-    <View style={styles.container}>
+    <View style={styles.container} ref={btnRef}>
       <Pressable 
         style={[styles.button, lightTheme ? styles.buttonLight : styles.buttonDark]} 
-        onPress={() => setVisible(true)}
+        onPress={openDropdown}
       >
         <Feather name="globe" size={16} color={lightTheme ? Colors.text : Colors.textLight} />
         <Text style={[styles.buttonText, lightTheme ? styles.textLight : styles.textDark]}>
@@ -49,7 +59,11 @@ export default function LanguagePicker({ lightTheme = false }: LanguagePickerPro
         <TouchableWithoutFeedback onPress={() => setVisible(false)}>
           <View style={styles.modalOverlay}>
             <TouchableWithoutFeedback>
-              <View style={styles.dropdown}>
+              <View style={[styles.dropdown, {
+                position: 'absolute',
+                top: btnLayout.y + btnLayout.height + 8,
+                right: 20, // Align to right side of screen instead of left edge of button
+              }]}>
                 {languages.map((lang, index) => (
                   <Pressable
                     key={lang.code}
@@ -57,7 +71,7 @@ export default function LanguagePicker({ lightTheme = false }: LanguagePickerPro
                       styles.option,
                       index < languages.length - 1 && styles.optionBorder
                     ]}
-                    onPress={() => handleSelect(lang.code as 'zh' | 'en')}
+                    onPress={() => handleSelect(lang.code as AppLanguage)}
                   >
                     <Text style={[
                       styles.optionText,
@@ -111,14 +125,12 @@ const styles = StyleSheet.create({
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.3)',
-    justifyContent: 'center',
-    alignItems: 'center',
+    backgroundColor: 'rgba(0,0,0,0.15)',
   },
   dropdown: {
     backgroundColor: Colors.surface,
     borderRadius: Radius.md,
-    width: 200,
+    width: 160,
     ...Shadow.lg,
     overflow: 'hidden',
   },

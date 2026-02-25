@@ -1,12 +1,13 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable, Alert, TextInput } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Colors, Spacing, Radius, FontSize, Shadow } from '../src/constants/theme';
-import LanguagePicker from '../src/components/LanguagePicker';
 import { getBackendUrl, setBackendUrl } from '../src/services/api';
+import { getCredits } from '../src/services/credits';
 
 export default function SettingsScreen() {
   const router = useRouter();
@@ -14,10 +15,22 @@ export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
   const [serverUrl, setServerUrl] = useState('');
   const [saved, setSaved] = useState(false);
+  const [credits, setCredits] = useState(0);
+
+  const refreshCredits = useCallback(() => {
+    getCredits().then(setCredits);
+  }, []);
 
   useEffect(() => {
     getBackendUrl().then(setServerUrl);
+    refreshCredits();
   }, []);
+
+  // Refresh credits when screen comes back into focus
+  useEffect(() => {
+    const interval = setInterval(refreshCredits, 1000);
+    return () => clearInterval(interval);
+  }, [refreshCredits]);
 
   const handleSaveUrl = async () => {
     if (!serverUrl.trim()) return;
@@ -34,9 +47,7 @@ export default function SettingsScreen() {
           <Feather name="arrow-left" size={24} color={Colors.text} />
         </Pressable>
         <Text style={styles.headerTitle}>{t('settings.title')}</Text>
-        <View style={styles.headerRight}>
-          <LanguagePicker lightTheme={true} />
-        </View>
+        <View style={styles.headerRight} />
       </View>
 
       <ScrollView
@@ -44,6 +55,42 @@ export default function SettingsScreen() {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
+        {/* Credits / Pricing */}
+        <View style={styles.sectionHeader}>
+          <MaterialCommunityIcons name="lightning-bolt" size={18} color={Colors.primary} />
+          <Text style={styles.sectionTitle}>{t('settings.credits')}</Text>
+        </View>
+        <Pressable
+          style={({ pressed }) => [styles.creditsCardContainer, pressed && { opacity: 0.85 }]}
+          onPress={() => router.push('/pricing')}
+        >
+          <LinearGradient
+            colors={[Colors.primarySoft, Colors.surface]}
+            style={styles.creditsCard}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+          >
+            <View style={styles.creditsLeft}>
+              <View style={styles.creditsIconBg}>
+                <MaterialCommunityIcons name="lightning-bolt" size={24} color={Colors.primary} />
+              </View>
+              <View>
+                <Text style={styles.creditsValue}>{credits}</Text>
+                <Text style={styles.creditsLabel}>{t('settings.credits')}</Text>
+              </View>
+            </View>
+            <LinearGradient
+              colors={[Colors.gradientStart, Colors.gradientEnd]}
+              style={styles.buyCreditsBtn}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+            >
+              <Feather name="plus" size={16} color={Colors.textLight} />
+              <Text style={styles.buyCreditsText}>{t('settings.buyCredits')}</Text>
+            </LinearGradient>
+          </LinearGradient>
+        </Pressable>
+
         {/* Server Config */}
         <View style={styles.sectionHeader}>
           <Feather name="server" size={18} color={Colors.primary} />
@@ -219,6 +266,59 @@ const styles = StyleSheet.create({
     fontSize: FontSize.sm,
     fontWeight: '600',
     color: '#fff',
+  },
+  creditsCardContainer: {
+    marginBottom: Spacing.md,
+    ...Shadow.md,
+  },
+  creditsCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderRadius: Radius.lg,
+    padding: Spacing.lg,
+    borderWidth: 1,
+    borderColor: Colors.primaryLight,
+  },
+  creditsLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
+  },
+  creditsIconBg: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: Colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...Shadow.sm,
+  },
+  creditsValue: {
+    fontSize: FontSize.xxxl,
+    fontWeight: '800',
+    color: Colors.text,
+    lineHeight: 34,
+  },
+  creditsLabel: {
+    fontSize: FontSize.xs,
+    color: Colors.textSecondary,
+    fontWeight: '600',
+    textTransform: 'uppercase',
+  },
+  buyCreditsBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.sm,
+    borderRadius: Radius.full,
+    gap: 4,
+    ...Shadow.sm,
+  },
+  buyCreditsText: {
+    fontSize: FontSize.sm,
+    fontWeight: '700',
+    color: Colors.textLight,
   },
   disclaimerContainer: {
     flexDirection: 'row',

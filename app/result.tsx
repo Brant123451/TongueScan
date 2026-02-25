@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, Image, Animated, Easing } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Pressable, Image, Animated, Easing, Alert } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useTranslation } from 'react-i18next';
@@ -7,6 +7,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather, Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Colors, Spacing, Radius, FontSize, Shadow } from '../src/constants/theme';
 import { analyzeTongue, AnalysisResult } from '../src/services/api';
+import { useCredit } from '../src/services/credits';
+import { captureRef } from 'react-native-view-shot';
+import * as MediaLibrary from 'expo-media-library';
 
 type Status = 'loading' | 'success' | 'error';
 
@@ -18,10 +21,13 @@ export default function ResultScreen() {
   const [status, setStatus] = useState<Status>('loading');
   const [result, setResult] = useState<AnalysisResult | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
+  const [analysisTime, setAnalysisTime] = useState<Date | null>(null);
+  const [saving, setSaving] = useState(false);
   const pulseAnim = useRef(new Animated.Value(0.3)).current;
   const spinAnim = useRef(new Animated.Value(0)).current;
+  const reportRef = useRef<View>(null);
 
-  const isZh = i18n.language === 'zh';
+  const isZh = i18n.language === 'zh' || i18n.language === 'zh-Hant';
 
   useEffect(() => {
     if (status === 'loading') {
@@ -56,12 +62,14 @@ export default function ResultScreen() {
     setStatus('loading');
     setErrorMsg('');
     try {
-      const res = await analyzeTongue(imageUri!);
+      const res = await analyzeTongue(imageUri!, i18n.language);
       setResult(res);
+      setAnalysisTime(new Date());
       if (!res.imageQuality.acceptable) {
         setErrorMsg(t('result.imageQualityBad'));
       }
       setStatus('success');
+      await useCredit();
     } catch (err: any) {
       if (err.message === 'API_NOT_CONFIGURED') {
         setErrorMsg(t('settings.notConfigured'));
@@ -82,6 +90,39 @@ export default function ResultScreen() {
     if (c === 'high') return t('result.confidenceHigh');
     if (c === 'medium') return t('result.confidenceMedium');
     return t('result.confidenceLow');
+  };
+
+  const formatTime = (date: Date) => {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, '0');
+    const d = String(date.getDate()).padStart(2, '0');
+    const h = String(date.getHours()).padStart(2, '0');
+    const min = String(date.getMinutes()).padStart(2, '0');
+    const s = String(date.getSeconds()).padStart(2, '0');
+    return `${y}-${m}-${d} ${h}:${min}:${s}`;
+  };
+
+  const handleSave = async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      const { status: permStatus } = await MediaLibrary.requestPermissionsAsync();
+      if (permStatus !== 'granted') {
+        Alert.alert('', t('result.savedFail'));
+        setSaving(false);
+        return;
+      }
+      const uri = await captureRef(reportRef, {
+        format: 'png',
+        quality: 1,
+      });
+      await MediaLibrary.saveToLibraryAsync(uri);
+      Alert.alert('', t('result.savedSuccess'));
+    } catch (e) {
+      Alert.alert('', t('result.savedFail'));
+    } finally {
+      setSaving(false);
+    }
   };
 
   const spin = spinAnim.interpolate({
@@ -157,7 +198,14 @@ export default function ResultScreen() {
           <Feather name="arrow-left" size={24} color={Colors.text} />
         </Pressable>
         <Text style={styles.headerTitle}>{t('result.title')}</Text>
-        <View style={styles.backBtn} />
+        {status === 'success' ? (
+          <Pressable onPress={handleSave} hitSlop={12} style={styles.saveHeaderBtn} disabled={saving}>
+            <Feather name={saving ? 'loader' : 'download'} size={18} color={Colors.primary} />
+            <Text style={styles.saveHeaderText}>{saving ? t('result.savingReport') : t('result.saveToAlbum')}</Text>
+          </Pressable>
+        ) : (
+          <View style={styles.backBtn} />
+        )}
       </View>
 
       {/* Loading */}
@@ -217,6 +265,16 @@ export default function ResultScreen() {
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
         >
+          <View ref={reportRef} collapsable={false} style={styles.reportCapture}>
+
+          {/* Analysis Time */}
+          {analysisTime && (
+            <View style={styles.timeRow}>
+              <Feather name="clock" size={14} color={Colors.textTertiary} />
+              <Text style={styles.timeText}>{t('result.analysisTime')}: {formatTime(analysisTime)}</Text>
+            </View>
+          )}
+
           {/* Thumbnail */}
           {imageUri && (
             <View style={styles.thumbContainer}>
@@ -295,6 +353,8 @@ export default function ResultScreen() {
             <Text style={styles.disclaimer}>{t('app.disclaimer')}</Text>
           </View>
 
+          </View>{/* end reportCapture */}
+
           {/* Scan Again */}
           <Pressable
             style={({ pressed }) => [pressed && styles.btnPressed]}
@@ -344,6 +404,38 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: Colors.text,
     letterSpacing: 0.5,
+  },
+  saveHeaderBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Colors.primarySoft,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.xs,
+    borderRadius: Radius.full,
+    gap: 4,
+    borderWidth: 1,
+    borderColor: Colors.primaryLight,
+  },
+  saveHeaderText: {
+    fontSize: FontSize.xs,
+    fontWeight: '600',
+    color: Colors.primary,
+  },
+  reportCapture: {
+    backgroundColor: Colors.background,
+  },
+  timeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: Spacing.md,
+    marginTop: Spacing.xs,
+    gap: 6,
+  },
+  timeText: {
+    fontSize: FontSize.xs,
+    color: Colors.textTertiary,
+    fontWeight: '500',
   },
   // Loading
   loadingContainer: {
